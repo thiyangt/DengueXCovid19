@@ -1,0 +1,30 @@
+[
+  {
+    "objectID": "index.html",
+    "href": "index.html",
+    "title": "How to Forecast When Two Health Crisis Collide: Lessons from Dengue Forecast Errors After COVID-19 Disruptions",
+    "section": "",
+    "text": "Interactive version of the plots\n\n\n\n\nFigure 2-(a) Tile map plot of best model selection across districts for different training data sets\n\n\n\n\n\n\nFigure 2 - (b) Spatial visualization for best model for each district\n\n\n\n\n\n\nFigure 2 - (c) Spatial visualization for best training dataset\n\n\n\n\n\n\nFigure 3: Interaction plot between forecast model choice and training dataset facet by districts.\n\n\n\n\n\n\nFigure 4: Feature-based exploration: The first column illustrates the strength of the trend across different periods, the second column depicts the strength of seasonality across periods, and the third column shows pairwise plots of the first three principal components."
+  },
+  {
+    "objectID": "about.html",
+    "href": "about.html",
+    "title": "About",
+    "section": "",
+    "text": "To facilitate reproducibility and promote open-access resources, all data and materials required to replicate the study are made available.\n\n\nData can be loaded through the denguedatahub package in R.\n\nlibrary(denguedatahub)\ndata(srilanka_weekly_data)\nhead(srilanka_weekly_data)\n\n# A tibble: 6 × 6\n   year  week start.date end.date   district    cases\n  &lt;dbl&gt; &lt;dbl&gt; &lt;chr&gt;      &lt;chr&gt;      &lt;chr&gt;       &lt;dbl&gt;\n1  2006    52 12/23/2006 12/29/2006 Colombo        71\n2  2006    52 12/23/2006 12/29/2006 Gampaha        12\n3  2006    52 12/23/2006 12/29/2006 Kalutara       12\n4  2006    52 12/23/2006 12/29/2006 Kandy          20\n5  2006    52 12/23/2006 12/29/2006 Matale          4\n6  2006    52 12/23/2006 12/29/2006 NuwaraEliya     1\n\ntail(srilanka_weekly_data)\n\n# A tibble: 6 × 6\n   year  week start.date end.date district    cases\n  &lt;dbl&gt; &lt;dbl&gt; &lt;chr&gt;      &lt;chr&gt;    &lt;chr&gt;       &lt;dbl&gt;\n1  2025    11 3/1/2025   3/7/2025 Polonnaruwa    18\n2  2025    11 3/1/2025   3/7/2025 Badulla         3\n3  2025    11 3/1/2025   3/7/2025 Monaragala     17\n4  2025    11 3/1/2025   3/7/2025 Ratnapura      13\n5  2025    11 3/1/2025   3/7/2025 Kegalle        43\n6  2025    11 3/1/2025   3/7/2025 Kalmune        16\n\n\n\n\n\nCodes to reproduce results are available at https://github.com/thiyangt/DengueXCovid19 under “src” folder."
+  },
+  {
+    "objectID": "about.html#data",
+    "href": "about.html#data",
+    "title": "About",
+    "section": "",
+    "text": "Data can be loaded through the denguedatahub package in R.\n\nlibrary(denguedatahub)\ndata(srilanka_weekly_data)\nhead(srilanka_weekly_data)\n\n# A tibble: 6 × 6\n   year  week start.date end.date   district    cases\n  &lt;dbl&gt; &lt;dbl&gt; &lt;chr&gt;      &lt;chr&gt;      &lt;chr&gt;       &lt;dbl&gt;\n1  2006    52 12/23/2006 12/29/2006 Colombo        71\n2  2006    52 12/23/2006 12/29/2006 Gampaha        12\n3  2006    52 12/23/2006 12/29/2006 Kalutara       12\n4  2006    52 12/23/2006 12/29/2006 Kandy          20\n5  2006    52 12/23/2006 12/29/2006 Matale          4\n6  2006    52 12/23/2006 12/29/2006 NuwaraEliya     1\n\ntail(srilanka_weekly_data)\n\n# A tibble: 6 × 6\n   year  week start.date end.date district    cases\n  &lt;dbl&gt; &lt;dbl&gt; &lt;chr&gt;      &lt;chr&gt;    &lt;chr&gt;       &lt;dbl&gt;\n1  2025    11 3/1/2025   3/7/2025 Polonnaruwa    18\n2  2025    11 3/1/2025   3/7/2025 Badulla         3\n3  2025    11 3/1/2025   3/7/2025 Monaragala     17\n4  2025    11 3/1/2025   3/7/2025 Ratnapura      13\n5  2025    11 3/1/2025   3/7/2025 Kegalle        43\n6  2025    11 3/1/2025   3/7/2025 Kalmune        16"
+  },
+  {
+    "objectID": "about.html#codes",
+    "href": "about.html#codes",
+    "title": "About",
+    "section": "",
+    "text": "Codes to reproduce results are available at https://github.com/thiyangt/DengueXCovid19 under “src” folder."
+  }
+]

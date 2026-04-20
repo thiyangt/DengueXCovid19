@@ -2,8 +2,21 @@
 title: "About"
 ---
 
-About this site
+# Reproducibility of the work
+
+To facilitate reproducibility and promote open-access resources, all data and materials required to replicate the study are made available.
+
+## Data
+
+Data can be loaded through the [denguedatahub](https://denguedatahub.netlify.app/) package in R.
 
 ```{r}
-1 + 1
+library(denguedatahub)
+data(srilanka_weekly_data)
+head(srilanka_weekly_data)
+tail(srilanka_weekly_data)
 ```
+
+## Codes
+
+Codes to reproduce results are available at [https://github.com/thiyangt/DengueXCovid19](https://github.com/thiyangt/DengueXCovid19) under "src" folder.

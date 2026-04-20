@@ -3,7 +3,7 @@ project:
   output-dir: docs
 
 website:
-  title: "qweb"
+  title: "How to Forecast When Two Health Crisis Collide: Lessons from Dengue Forecast Errors After COVID-19 Disruptions"
   navbar:
     left:
       - href: index.qmd

@@ -1,11 +1,600 @@
 ---
-title: "qweb"
+title: "How to Forecast When Two Health Crisis Collide: Lessons from Dengue Forecast Errors After COVID-19 Disruptions"
+author: "Thiyanga S. Talagala"
 ---
 
-This is a Quarto website.
+# Interactive version of the plots
 
-To learn more about Quarto websites visit <https://quarto.org/docs/websites>.
 
-```{r}
-1 + 1
+```{r echo=FALSE, warning=FALSE, message=FALSE}
+# Helper packages - need dplyr and ggplot
+library(conflicted)
+suppressPackageStartupMessages(library(tidymodels))
+tidymodels_prefer()
+library(denguedatahub)
+# library(kableExtra)
+data("srilanka_weekly_data")
+library(tsibble)
+library(feasts)
+library(tidyverse)
+library(here)
+library(kableExtra)
+library(knitr)
+library(lubridate)
+library(patchwork)
+library(plotly)
+# install.packages("devtools")
+#devtools::install_github("thiyangt/SriLanka")
+library(sf)
+library(SriLanka)
+library(crosstalk)
+```
+
+```{r data, echo=FALSE, message=FALSE, warning=FALSE}
+#ARIMA
+ARIMA_Benchmark_accuracy <- readRDS(here("results", "ARIMA_Benchmark_accuracy.rds"))
+ARIMA_downweight_accuracy <- readRDS(here("results", "ARIMA_downweight_accuracy.rds"))
+ARIMA_excludecovid_accuracy <- readRDS(here("results", "ARIMA_excludecovid_accuracy.rds"))
+ARIMA_updated_accuracy <- readRDS(here("results", "ARIMA_updated_accuracy.rds"))
+#ETS
+ETS_Benchmark_accuracy <- readRDS(here("results", "ETS_Benchmark_accuracy.rds"))
+ETS_downweight_accuracy <- readRDS(here("results", "ETS_downweight_accuracy.rds"))
+ETS_excludecovid_accuracy <- readRDS(here("results", "ETS_excludecovid_accuracy.rds"))
+ETS_updated_accuracy <- readRDS(here("results", "ETS_updated_accuracy.rds"))
+#dhr
+dhr_Benchmark_accuracy <- readRDS(here("results", "dhr_Benchmark_accuracy.rds"))
+dhr_downweight_accuracy <- readRDS(here("results", "dhr_downweight_accuracy.rds"))
+dhr_excludecovid_accuracy <- readRDS(here("results", "dhr_excludecovid_accuracy.rds"))
+dhr_updated_accuracy <- readRDS(here("results", "dhr_updated_accuracy.rds"))
+#TABTS
+TBATS_Benchmark_accuracy <- readRDS(here("results", "TBATS_Benchmark_accuracy.rds"))
+TBATS_Benchmark_accuracy$.model <- c("tbats")
+TBATS_downweight_accuracy <- readRDS(here("results", "TBATS_downweight_accuracy.rds"))
+TBATS_excludecovid_accuracy <- readRDS(here("results", "TBATS_excludecovid_accuracy.rds"))
+TBATS_updated_accuracy <- readRDS(here("results", "TBATS_updated_accuracy.rds"))
+```
+
+```{r, echo=FALSE}
+# processing data
+District <- rep(ARIMA_Benchmark_accuracy$district, times = 16)
+Data <- rep(c("Full", "Downweight", "Excluded", "Updated"), each=26, times =4)
+Model <- rep(c("ARIMA", "ETS", "DHR", "TBATS"), each=104)
+RMSE <- c(ARIMA_Benchmark_accuracy$RMSE,
+ARIMA_downweight_accuracy$RMSE,
+ARIMA_excludecovid_accuracy$RMSE,
+ARIMA_updated_accuracy$RMSE,
+ETS_Benchmark_accuracy$RMSE,
+ETS_downweight_accuracy$RMSE,
+ETS_excludecovid_accuracy$RMSE,
+ETS_updated_accuracy$RMSE,
+dhr_Benchmark_accuracy$RMSE,
+dhr_downweight_accuracy$RMSE,
+dhr_excludecovid_accuracy$RMSE,
+dhr_updated_accuracy$RMSE,
+TBATS_Benchmark_accuracy$RMSE,
+TBATS_downweight_accuracy$RMSE,
+TBATS_excludecovid_accuracy$RMSE,
+TBATS_updated_accuracy$RMSE)
+data <- tibble(District, Data, Model, RMSE)
+data_clean <- data |>
+  mutate(RMSE = ifelse(is.nan(RMSE), NA, RMSE))
+#table(data_clean$Model, data$Data)
+```
+
+
+
+```{r, echo=FALSE}
+df_best_flag <- data_clean %>%
+  group_by(District) %>%
+  mutate(
+    Best = if_else(RMSE == min(RMSE, na.rm = TRUE), "Yes", "No")
+  ) %>%
+  ungroup()
+
+
+```
+
+```{r map, echo=FALSE, fig.width=7, fig.height=8, warning=FALSE, message=FALSE,fig.cap="Figure 2-(a) Tile map plot of best model selection across districts for different training data sets"}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+
+# Step 0: Replace NaN with NA
+data_clean <- data %>%
+ mutate(RMSE = ifelse(is.nan(RMSE), NA, RMSE))
+
+# Step 1: Select best model per District–Data
+df_best_model <- data_clean %>%
+  group_by(District, Data) %>%
+  filter(RMSE == min(RMSE, na.rm = TRUE)) %>%
+  slice(1) %>%                # handle ties
+  ungroup()
+
+# Step 2: Add alpha column
+# Minimum RMSE across Data within each District → alpha = 1
+# Others → alpha = 0.5
+df_best_model <- df_best_model %>%
+  group_by(District) %>%
+  arrange(RMSE, .by_group = TRUE) %>%
+  mutate(
+    alpha_val = ifelse(row_number() == 1, 1, 0.4)
+  ) %>%
+  ungroup()
+
+# Step 3: Ensure all model levels are retained for color mapping
+df_best_model <- df_best_model %>%
+  mutate(Model = factor(Model, 
+                        levels = c("ARIMA", "ETS", "DHR", "TBATS"),
+                        labels = c("ARIMA", "STL-ETS", "DHR", "TBATS")))
+
+# Step 4: Plot
+p1 <- ggplot(df_best_model, aes(x = Data, y = District)) +
+  geom_tile(aes(fill = Model, alpha = alpha_val),
+            color = "white") +
+  geom_text(aes(label = ifelse(is.na(RMSE), "-", 
+                               sprintf("%.2f", RMSE))),
+            color = "black",
+            size = 2) +
+  scale_fill_manual(values = c(
+    "ARIMA" = "#1b9e77", 
+    "STL-ETS"   = "#d95f02", 
+    "DHR"   = "#7570b3", 
+    "TBATS" = "#e7298a"
+  )) +
+  scale_alpha_identity() +   # uses alpha values directly
+  theme_minimal(base_size = 12) +
+  labs(
+  #  title = "District-wise RMSE by Data",
+  #  subtitle = "Fully opaque tile = lowest RMSE within district",
+    title = "(a)",
+ #   fill = "Model",
+    x = "Training dataset"
+  ) +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    panel.grid = element_blank(),
+    legend.position = "none"
+  )
+
+library(dplyr)
+
+df_min_rmse <- df_best_model %>%
+  group_by(District) %>%
+  slice_min(order_by = RMSE, n = 1, with_ties = FALSE) %>%
+  ungroup() 
+  
+ggplotly(p1)
+#df_min_rmse
+
+lka_adm2 <- lka_adm2 |>
+  mutate(join_key = substr(NAME, 1, 5))
+df_min_rmse  <- df_min_rmse  |>
+  mutate(join_key = substr(District, 1, 5)) 
+# left join to preserve sf geometry from lka_adm2
+combined_sf <- lka_adm2 %>%
+  left_join(df_min_rmse , by = "join_key")
+
+combined_sf <- SharedData$new(combined_sf, key = ~District)
+p2 <- ggplot(combined_sf ) + 
+  geom_sf(aes(fill=Model,
+                          text = paste0("District: ", District))) + scale_fill_manual(values = c(
+    "ARIMA" = "#1b9e77", 
+    "STL-ETS"   = "#d95f02", 
+    "DHR"   = "#7570b3", 
+    "TBATS" = "#e7298a"
+  )) + labs(title = "(b)")
+
+p3 <- ggplot(combined_sf ) + 
+  geom_sf(aes(fill=Data,
+                          text = paste0("District: ", District))) + scale_fill_manual(values = c(
+    "Downweight" = "#7fc97f", 
+    "Full"   = "#beaed4", 
+    "Updated"   = "#fdc086", 
+    "Excluded" = "#1f78b4"
+  )) + labs(title = "(c)", fill = "Training dataset")
+```
+
+```{r, fig.cap="Figure 2 - (b) Spatial visualization for best model for each district", warning=FALSE, message=FALSE, echo=FALSE}
+ggplotly(p2)
+
+```
+
+```{r, fig.cap="Figure 2 - (c) Spatial visualization for best training dataset", warning=FALSE, message=FALSE, echo=FALSE}
+ggplotly(p3)
+
+```
+
+
+```{r, warning=FALSE, message=FALSE, echo=FALSE}
+library(here)
+library(tidyverse)
+# ARIMA
+ARIMA_Benchmark_accuracy$type <- "Benchmark"
+ARIMA_downweight_accuracy$type <- "Downweight"
+ARIMA_downweight_accuracy$.model <- "arima"
+ARIMA_excludecovid_accuracy$type <- "Exclude COVID19"
+ARIMA_updated_accuracy$type <- "Updated"
+
+
+# ETS
+ETS_Benchmark_accuracy$type <- "Benchmark"
+ETS_downweight_accuracy$type <- "Downweight"
+ETS_downweight_accuracy$.model <- "stl_ets"
+ETS_excludecovid_accuracy$type <- "Exclude COVID19"
+ETS_updated_accuracy$type <- "Updated"
+
+# dhr
+dhr_Benchmark_accuracy$type <- "Benchmark"
+dhr_downweight_accuracy$type <- "Downweight"
+dhr_downweight_accuracy$.model <- "dhr"
+dhr_excludecovid_accuracy$type <- "Exclude COVID19"
+dhr_updated_accuracy$type <- "Updated"
+
+# TBATS
+TBATS_Benchmark_accuracy$type <- "Benchmark"
+TBATS_downweight_accuracy$type <- "Downweight"
+TBATS_downweight_accuracy$.model <- "tbats"
+TBATS_excludecovid_accuracy$type <- "Exclude COVID19"
+TBATS_updated_accuracy$type <- "Updated"
+
+
+full_dataset <-  ARIMA_Benchmark_accuracy |>
+  bind_rows(ARIMA_downweight_accuracy) |>
+  bind_rows(ARIMA_excludecovid_accuracy) |>
+  bind_rows(ARIMA_downweight_accuracy) |>
+  bind_rows(ARIMA_updated_accuracy) |>
+  bind_rows(ETS_Benchmark_accuracy) |>
+  bind_rows(ETS_downweight_accuracy) |>
+  bind_rows(ETS_excludecovid_accuracy) |>
+  bind_rows(ETS_updated_accuracy) |>
+  bind_rows(dhr_Benchmark_accuracy) |>
+  bind_rows(dhr_downweight_accuracy) |>
+  bind_rows(dhr_excludecovid_accuracy) |>
+  bind_rows(dhr_updated_accuracy) |>
+  bind_rows(TBATS_Benchmark_accuracy) |>
+  bind_rows(TBATS_downweight_accuracy) |>
+  bind_rows(TBATS_excludecovid_accuracy) |>
+  bind_rows(TBATS_updated_accuracy) 
+#dim(full_dataset)
+#head(full_dataset)
+
+full_dataset <- full_dataset |>
+  rename(model = .model)
+#head(full_dataset)
+#unique(full_dataset$model)
+
+full_dataset_clean <- full_dataset |>
+  filter(!is.na(MAE) & !is.na(model) & !is.na(type))
+```
+
+```{r interactionplot, warning=FALSE, message=FALSE, echo=FALSE,  fig.cap="Figure 3:  Interaction plot between forecast model choice and training dataset facet by districts.", out.width="100%"}
+# Compute mean log(RMSE) for interaction plot
+interaction_data <- full_dataset_clean |>
+  group_by(district, model, type) |>
+  summarise(mean_logRMSE = mean(RMSE), .groups = "drop")  |>
+   mutate(type = factor(type, 
+                        levels = c("Benchmark", "Downweight", "Exclude COVID19", "Updated"),
+                        labels = c("Full", "Downweight", "Excluded", "Updated")))
+
+# Interaction plot
+a1 <- ggplot(interaction_data,
+       aes(x = model,
+           y = mean_logRMSE,
+           color = type,
+           group = type)) +
+  geom_point(size = 0.5) +
+  geom_line() +
+  facet_wrap(~ district, ncol = 4,
+             scales = "free") +
+  scale_color_manual(values = c(
+    "Downweight" = "#7fc97f", 
+    "Full"   = "#beaed4", 
+    "Updated"   = "#fdc086", 
+   "Excluded" = "#1f78b4"
+  )) +
+  labs(
+   # title = "Interaction Plot: Model × Type by District",
+    x = "Model",
+    y = "RMSE",
+    color = "Type"
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    strip.text = element_text(size = 5),
+    legend.position = "bottom"
+  ) 
+ggplotly(a1)
+```
+
+```{r, echo=FALSE, warning=FALSE, message=FALSE}
+library(dplyr)
+library(tsibble)
+
+data_segmented <- srilanka_weekly_data %>%
+  mutate(
+    yearweek = yearweek(start.date)) |>
+  mutate(
+    period = case_when(
+      year(yearweek) < 2020 ~ "Pre-COVID",
+      year(yearweek) >= 2020 & year(yearweek) < 2023 ~ "COVID",
+      year(yearweek) > 2022 ~ "Post-COVID"
+    )
+  )
+
+library(feasts)
+library(fabletools)
+
+data_tsibble <- data_segmented %>%
+  as_tsibble(key = c(district, period), index = yearweek) 
+
+stl_features <- data_tsibble %>%
+  features(cases, feat_stl)
+#stl_features
+
+df_combined_fea_best <- stl_features %>%
+  left_join(df_min_rmse, by = c("district" = "District"))
+```
+
+```{r featureplot, fig.cap="Figure 4: Feature-based exploration: The first column illustrates the strength of the trend across different periods, the second column depicts the strength of seasonality across periods, and the third column shows pairwise plots of the first three principal components.", echo=FALSE, warning=FALSE, message=FALSE}
+library(dplyr)
+library(tidyr)
+
+df_wide <- df_combined_fea_best %>%
+  pivot_wider(
+    names_from = period,
+    values_from = c(trend_strength, seasonal_strength_year)
+  )
+
+library(dplyr)
+
+# Trend variables
+trend_covid <- df_wide %>%
+  select(district, trend_strength_COVID, Data, Model) %>%
+  drop_na()
+
+trend_post <- df_wide %>%
+  select(district, `trend_strength_Post-COVID`, Data, Model) %>%
+  drop_na()
+
+trend_pre <- df_wide %>%
+  select(district, `trend_strength_Pre-COVID`, Data, Model) %>%
+  drop_na()
+
+# Seasonal variables
+season_covid <- df_wide %>%
+  select(district, seasonal_strength_year_COVID, Data, Model) %>%
+  drop_na()
+
+season_post <- df_wide %>%
+  select(district, `seasonal_strength_year_Post-COVID`, Data, Model) %>%
+  drop_na()
+
+season_pre <- df_wide %>%
+  select(district, `seasonal_strength_year_Pre-COVID`, Data, Model) %>%
+  drop_na()
+
+df_combined <- trend_covid %>%
+  inner_join(trend_post, by = "district") %>%
+  inner_join(trend_pre, by = "district") %>%
+  inner_join(season_covid, by = "district") %>%
+  inner_join(season_post, by = "district") %>%
+  inner_join(season_pre, by = "district")
+
+pcdf <- data.frame(tcovid = df_combined$trend_strength_COVID,
+tpostcovid = df_combined$`trend_strength_Post-COVID`,
+tprecovid = df_combined$`trend_strength_Pre-COVID`,
+scovid = df_combined$seasonal_strength_year_COVID,
+spostcovid = df_combined$`seasonal_strength_year_Post-COVID`,
+sprecovid = df_combined$`seasonal_strength_year_Pre-COVID`)
+
+pca_res <- prcomp(pcdf, scale. = TRUE)
+scores <- as.data.frame(pca_res$x)
+scores$Model <- df_combined$Model.x
+scores$Data <- df_combined$Data.x
+scores$district <- df_combined$district
+
+df_combined <- df_combined |> inner_join(scores, by = "district")
+# Create shared data
+shared_df <- SharedData$new(df_combined, key = ~district)
+
+# --- Trend plots ---
+p1 <- ggplot(shared_df, aes(x = `trend_strength_Pre-COVID`, 
+                          y = trend_strength_COVID, colour = Model.x, shape = Data.x, key = district,
+                          text = paste0("District: ", district))) +
+  geom_point() +
+  labs(
+       x = "Pre COVID-19",
+       y= "During COVID-19") + 
+   scale_color_manual(values = c(
+    "ARIMA" = "#1b9e77", 
+    "STL-ETS"   = "#d95f02", 
+    "DHR"   = "#7570b3", 
+    "TBATS" = "#e7298a"
+  ))+
+  geom_abline(intercept = 0, slope = 1, linetype="dashed") +
+#  scale_x_continuous(limits = c(0, 1), expand = c(0, 0)) +
+#  scale_y_continuous(limits = c(0, 1), expand = c(0, 0)) +
+  theme(legend.position = "none") 
+
+p2 <- ggplot(shared_df, aes(x = `trend_strength_Pre-COVID`, 
+                          y = `trend_strength_Post-COVID`, colour = Model.x, shape = Data.x, key = district,
+                          text = paste0("District: ", district))) +
+  geom_point() +
+geom_abline(intercept = 0, slope = 1, linetype="dashed") +
+  labs(       x = "Pre COVID-19",
+       y= "Post COVID-19") + 
+   scale_color_manual(values = c(
+    "ARIMA" = "#1b9e77", 
+    "STL-ETS"   = "#d95f02", 
+    "DHR"   = "#7570b3", 
+    "TBATS" = "#e7298a"
+  ))+
+ # geom_abline(intercept = 0, slope = 1) +
+ # scale_x_continuous(limits = c(0, 1), expand = c(0, 0)) +
+#  scale_y_continuous(limits = c(0, 1), expand = c(0, 0)) +
+  theme(legend.position = "none") 
+
+
+p3 <- ggplot(shared_df, aes(x = trend_strength_COVID, 
+                          y = `trend_strength_Post-COVID`, colour = Model.x, shape = Data.x, key = district,
+                          text = paste0("District: ", district))) +
+  geom_point() +
+  geom_abline(intercept = 0, slope = 1, linetype="dashed") +
+  labs(
+       x = "During COVID-19",
+       y= "Post COVID-19") + 
+   scale_color_manual(values = c(
+    "ARIMA" = "#1b9e77", 
+    "STL-ETS"   = "#d95f02", 
+    "DHR"   = "#7570b3", 
+    "TBATS" = "#e7298a"
+  ))+
+#  geom_abline(intercept = 0, slope = 1) +
+#  scale_x_continuous(limits = c(0, 1), expand = c(0, 0)) +
+#  scale_y_continuous(limits = c(0, 1), expand = c(0, 0)) +
+  theme(legend.position = "none") 
+
+
+# --- Seasonal plots ---
+p4 <- ggplot(shared_df, aes(x = `seasonal_strength_year_Pre-COVID`, 
+                          y = seasonal_strength_year_COVID, colour = Model.x, shape = Data.x, key = district,
+                          text = paste0("District: ", district))) +
+  geom_point() +
+  geom_abline(intercept = 0, slope = 1, linetype="dashed") +
+  labs(
+       x = "Pre COVID-19",
+       y= "During COVID-19") + 
+   scale_color_manual(values = c(
+    "ARIMA" = "#1b9e77", 
+    "STL-ETS"   = "#d95f02", 
+    "DHR"   = "#7570b3", 
+    "TBATS" = "#e7298a"
+  ))+
+#  geom_abline(intercept = 0, slope = 1) +
+#  scale_x_continuous(limits = c(0, 1), expand = c(0, 0)) +
+#  scale_y_continuous(limits = c(0, 1), expand = c(0, 0)) +
+  theme(legend.position = "none") 
+
+
+p5 <- ggplot(shared_df, aes(x = `seasonal_strength_year_Pre-COVID`, 
+                          y = `seasonal_strength_year_Post-COVID`, colour = Model.x, shape = Data.x, key = district,
+                          text = paste0("District: ", district))) +
+  geom_point() +
+  geom_abline(intercept = 0, slope = 1, linetype="dashed") +
+  labs(
+       x = "Pre COVID-19",
+       y= "Post COVID-19") + 
+   scale_color_manual(values = c(
+    "ARIMA" = "#1b9e77", 
+    "STL-ETS"   = "#d95f02", 
+    "DHR"   = "#7570b3", 
+    "TBATS" = "#e7298a"
+  ))+
+#  geom_abline(intercept = 0, slope = 1) +
+#  scale_x_continuous(limits = c(0, 1), expand = c(0, 0)) +
+#  scale_y_continuous(limits = c(0, 1), expand = c(0, 0)) +
+  theme(legend.position = "none") 
+
+
+p6 <- ggplot(shared_df, aes(x = seasonal_strength_year_COVID, 
+                          y = `seasonal_strength_year_Post-COVID`, colour = Model.x, shape = Data.x, key = district,
+                          text = paste0("District: ", district))) +
+  geom_point() +
+  geom_abline(intercept = 0, slope = 1, linetype="dashed") +
+  labs(
+       x = "During COVID-19",
+       y= "Post COVID-19",
+       colour = "Forecast model",
+       shape = "Training dataset") + 
+   scale_color_manual(values = c(
+    "ARIMA" = "#1b9e77", 
+    "STL-ETS"   = "#d95f02", 
+    "DHR"   = "#7570b3", 
+    "TBATS" = "#e7298a"
+  ))+
+#  geom_abline(intercept = 0, slope = 1) +
+  #scale_x_continuous(limits = c(0, 1), expand = c(0, 0)) +
+ # scale_y_continuous(limits = c(0, 1), expand = c(0, 0)) +
+   guides(
+    colour = guide_legend(order = 1, nrow = 1),
+    shape  = guide_legend(order = 2, nrow = 1)
+  ) +
+  theme(
+    legend.position = "bottom",
+    legend.box = "vertical"   
+  )
+
+
+
+
+library(patchwork)
+p1p2 <- ggplot(shared_df, aes(x=PC1, y=PC2, color = Model, shape=Data)) + geom_point() + 
+ labs(
+       x = "PC1",
+       y= "PC2") +
+   scale_color_manual(values = c(
+    "ARIMA" = "#1b9e77", 
+    "STL-ETS"   = "#d95f02", 
+    "DHR"   = "#7570b3", 
+    "TBATS" = "#e7298a"
+  ))+
+  theme(legend.position = "none")
+
+
+p1p3 <- ggplot(shared_df, aes(x=PC1, y=PC3, color = Model, shape=Data)) + geom_point()  + labs( x="PC1", y="PC3") +
+   scale_color_manual(values = c(
+    "ARIMA" = "#1b9e77", 
+    "STL-ETS"   = "#d95f02", 
+    "DHR"   = "#7570b3", 
+    "TBATS" = "#e7298a"
+  ))+
+  theme(legend.position = "none")
+
+
+p2p3 <- ggplot(shared_df, aes(x=PC2, y=PC3, color = Model, shape=Data)) + geom_point() + labs( x="PC2", y="PC3") +
+   scale_color_manual(values = c(
+    "ARIMA" = "#1b9e77", 
+    "STL-ETS"   = "#d95f02", 
+    "DHR"   = "#7570b3", 
+    "TBATS" = "#e7298a"
+  ))+
+  theme(legend.position = "none")
+
+
+pp1 <- ggplotly(p1)
+pp2 <- ggplotly(p2)
+pp3 <- ggplotly(p3)
+pp4 <- ggplotly(p4)
+pp5 <- ggplotly(p5)
+pp6 <- ggplotly(p6)
+pp1p2 <- ggplotly(p1p2)
+pp1p3 <- ggplotly(p1p3)
+pp2p3 <- ggplotly(p2p3)
+
+#pp1
+#pp2
+#pp3
+#pp4
+#pp5
+#pp6
+#pp1p2
+#pp1p3
+#pp2p3
+
+
+subplot(
+  ggplotly(pp1),
+  ggplotly(pp2),
+  ggplotly(pp3),
+  ggplotly(pp4),
+  ggplotly(pp5),
+  ggplotly(pp6),
+  ggplotly(pp1p2),
+  ggplotly(pp1p3),
+  ggplotly(pp2p3),
+  nrows = 3,
+  shareX = FALSE,
+  shareY = FALSE
+)
 ```
