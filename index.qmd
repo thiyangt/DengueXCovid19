@@ -1,10 +1,10 @@
 ---
 title: "How to Forecast When Two Health Crisis Collide: Lessons from Dengue Forecast Errors After COVID-19 Disruptions"
-author: "Thiyanga S. Talagala"
+author: "Thiyanga S. Talagala, Department of Statistics, Faculty of Applied Sciences, University of Sri Jayewardenepura"
+email: "tt"
 ---
 
 # Interactive version of the plots
-
 
 ```{r echo=FALSE, warning=FALSE, message=FALSE}
 # Helper packages - need dplyr and ggplot
@@ -80,8 +80,6 @@ data_clean <- data |>
   mutate(RMSE = ifelse(is.nan(RMSE), NA, RMSE))
 #table(data_clean$Model, data$Data)
 ```
-
-
 
 ```{r, echo=FALSE}
 df_best_flag <- data_clean %>%
@@ -203,7 +201,6 @@ ggplotly(p2)
 ggplotly(p3)
 
 ```
-
 
 ```{r, warning=FALSE, message=FALSE, echo=FALSE}
 library(here)
